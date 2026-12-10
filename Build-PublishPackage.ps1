@@ -98,4 +98,12 @@ Remove-Module $ModuleName -ErrorAction SilentlyContinue
 Write-Output ""
 Write-Output ("Staged package: {0}" -f $Out)
 Write-Output "Next step (manual, requires your NuGet API key from powershellgallery.com):"
-Write-Output ("  Publish-Module -Path '{0}' -NuGetApiKey '<your-key>'" -f $Out)
+# ==================================================================================
+# TAGS: always publish with -SkipAutomaticTags.
+# Publish-Module otherwise adds two tags per exported function (PSFunction_<Name> and
+# PSCommand_<Name>). With ~100 cmdlets that is more than 6500 characters and triggers
+# "Tag list exceeded 4000 characters and may not be accepted by some Nuget feeds".
+# The Gallery needs only the few tags from the manifest (PrivateData.PSData.Tags).
+# Do not add more tags there either.
+# ==================================================================================
+Write-Output ("  Publish-Module -Path '{0}' -NuGetApiKey '<your-key>' -SkipAutomaticTags" -f $Out)

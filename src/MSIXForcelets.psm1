@@ -398,8 +398,32 @@ if (Test-Path $_tmRoot) {
     }
 }
 
+# Picks the newest release folder with complete VC++ runtimes. A newer folder without them (downloaded
+# on a machine without the VC++ Redistributable) would put packages into production that fail on target
+# systems without the redistributable, so it is skipped and reported.
+$_psfRuntimeWarnings = @()
+$_selectPsf = {
+    param([string] $Family, [object[]] $Folders, [string] $UpdateCmdlet)
+    $_sorted = @($Folders | Sort-Object { Get-MSIXPSFReleaseVersion $_.Name }, Name -Descending)
+    $_complete = @($_sorted | Where-Object { @(Get-MSIXPSFMissingVCRuntime -Path $_.FullName).Count -eq 0 })
+    if ($_complete.Count -gt 0) { $_chosen = $_complete[0] } else { $_chosen = $_sorted[0] }
+    foreach ($_folder in $_sorted) {
+        if ($_complete -contains $_folder) { continue }
+        $_gaps = @(Get-MSIXPSFMissingVCRuntime -Path $_folder.FullName)
+        if ($_folder -eq $_chosen) {
+            $_text = "$Family\$($_folder.Name) has no complete VC++ runtime ($($_gaps -join ', ')); packages with PSF fail on systems without the VC++ Redistributable. Run $UpdateCmdlet or install the VC++ Redistributable 2015-2022 (x64 and x86) and run it again."
+        }
+        elseif ((Get-MSIXPSFReleaseVersion $_folder.Name) -gt (Get-MSIXPSFReleaseVersion $_chosen.Name)) {
+            $_text = "$Family\$($_folder.Name) skipped: VC++ runtime incomplete ($($_gaps.Count) files). $UpdateCmdlet completes it from this system or from another PSF folder."
+        }
+        else { continue }
+        $script:_psfRuntimeWarnings += $_text
+    }
+    $_chosen
+}
+
 if ($_tmReleases.Count -gt 0) {
-    $_latest = ($_tmReleases | Sort-Object { Get-MSIXPSFReleaseVersion $_.Name }, Name -Descending)[0]
+    $_latest = & $_selectPsf 'TimManganPSF' $_tmReleases 'Update-MSIXTMPSF'
     $Script:PSFVersion  = "TimManganPSF\$($_latest.Name)"
     $Script:PsfBasePath = $_latest.FullName
     $_psfActivated = $true
@@ -418,12 +442,16 @@ if (-not $_psfActivated) {
         }
     }
     if ($_msReleases.Count -gt 0) {
-        $_latest = ($_msReleases | Sort-Object { Get-MSIXPSFReleaseVersion $_.Name }, Name -Descending)[0]
+        $_latest = & $_selectPsf 'MicrosoftPSF' $_msReleases 'Update-MSIXMicrosoftPSF'
         $Script:PSFVersion  = "MicrosoftPSF\$($_latest.Name)"
         $Script:PsfBasePath = $_latest.FullName
         $_psfActivated = $true
         $_summary.Add([PSCustomObject]@{ Text = "  PSF      : $($Script:PSFVersion)"; Color = 'Green' })
     }
+}
+
+foreach ($_text in $_psfRuntimeWarnings) {
+    $_summary.Add([PSCustomObject]@{ Text = "  PSF      : $_text"; Color = 'Yellow' })
 }
 
 if (-not $_psfActivated) {
@@ -502,4 +530,7 @@ if ($_missing.Count -gt 0) {
         $_fix = ' - Run Install-MSIXForceletsAllRequirements.'
     }
     Write-Warning ("MSIXForcelets tooling is incomplete ($($Script:ToolingPath)): " + ($_missing -join ' | ') + $_fix)
+}
+foreach ($_text in $_psfRuntimeWarnings) {
+    Write-Warning "MSIXForcelets PSF: $_text"
 }

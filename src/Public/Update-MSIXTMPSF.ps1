@@ -21,7 +21,10 @@ function Update-MSIXTMPSF {
                 win32\
 
     The Visual C++ Runtime DLLs are not shipped by Tim Mangan. By default they are copied
-    from the local Windows installation. A warning is issued for each file not found on the system.
+    from the local Windows installation, or, if it has none (clean packaging machine), from the
+    newest complete PSF folder in the tooling cache. If neither has them, the download fails and
+    the new folders are removed. A version that is already present gets missing runtime files
+    added the same way.
 
 .PARAMETER Force
     Skips all confirmation prompts and overwrites an existing version folder.
@@ -31,7 +34,7 @@ function Update-MSIXTMPSF {
     installation into the amd64\ and win32\ sub-folders:
         amd64\: msvcp140.dll, msvcp140_1.dll, msvcp140_2.dll, vcruntime140.dll, vcruntime140_1.dll  (from System32)
         win32\: msvcp140.dll, msvcp140_1.dll, msvcp140_2.dll, vcruntime140.dll                      (from SysWOW64)
-    A warning is issued for each file not found on the local machine.
+    Files the local machine lacks come from a complete PSF folder in the cache; otherwise the cmdlet fails.
     When omitted, the module configuration value CopyVCRuntime is used (default: $true).
     Pass -CopyVCRuntime:$false to skip copying; a warning is still issued for each missing file.
 
@@ -128,9 +131,12 @@ function Update-MSIXTMPSF {
     Write-Verbose "Debug folder   : $debugPath"
     Write-Verbose "Release folder : $releasePath"
 
-    # --- Skip if already downloaded ---
+    # --- Skip if already downloaded; complete the VC++ runtime of folders downloaded on a machine without it ---
     if ((Test-Path $debugPath) -and (Test-Path $releasePath) -and -not $Force) {
         Write-Verbose "PSF version '$dateStr' is already present. Use -Force to re-download."
+        if ($resolvedCopyVC) {
+            foreach ($existing in $debugPath, $releasePath) { Complete-MSIXPSFVCRuntime -Path $existing }
+        }
         return
     }
 
@@ -241,10 +247,6 @@ function Update-MSIXTMPSF {
             'StartMenuCmdScriptWrapper.ps1',
             'StartMenuShellLaunchWrapperScript.ps1'
         )
-        # VCRuntime DLLs are NOT shipped by Tim - must be sourced from the local Windows installation
-        $expectedAmd64Runtime = @('msvcp140.dll', 'msvcp140_1.dll', 'msvcp140_2.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')
-        $expectedWin32Runtime = @('msvcp140.dll', 'msvcp140_1.dll', 'msvcp140_2.dll', 'vcruntime140.dll')
-
         foreach ($buildType in $buildTypeMap.Keys) {
             $entry     = $buildTypeMap[$buildType]
             $buildPath = $entry.Path
@@ -300,32 +302,23 @@ function Update-MSIXTMPSF {
                 }
             }
 
-            # --- VCRuntime: copy from local Windows installation or warn if absent ---
-            # msvcp140.dll, vcruntime140.dll, vcruntime140_1.dll are not shipped by Tim Mangan.
-            $vcRuntimeSources = @{
-                amd64 = @{ Dest = $amd64Path; Source = "$env:SystemRoot\System32"; Files = $expectedAmd64Runtime }
-                win32 = @{ Dest = $win32Path; Source = "$env:SystemRoot\SysWOW64"; Files = $expectedWin32Runtime }
-            }
-
-            foreach ($archKey in $vcRuntimeSources.Keys) {
-                $vcEntry = $vcRuntimeSources[$archKey]
-                $present = Get-ChildItem -Path $vcEntry.Dest -File | Select-Object -ExpandProperty Name
-                foreach ($vcFile in $vcEntry.Files) {
-                    if ($present -notcontains $vcFile) {
-                        $sourcePath = Join-Path $vcEntry.Source $vcFile
-                        if ($resolvedCopyVC) {
-                            if (Test-Path $sourcePath) {
-                                Copy-Item $sourcePath -Destination $vcEntry.Dest -Force
-                                Write-Verbose "Copied $vcFile -> $archKey\"
-                            }
-                            else {
-                                Write-Warning "$vcFile not found on this system ($sourcePath). Install the Visual C++ Redistributable."
-                            }
-                        }
-                        else {
-                            Write-Warning "$vcFile is missing from $archKey\. Use -CopyVCRuntime or set CopyVCRuntime via Set-MSIXForceletsConfiguration."
-                        }
+            # --- VCRuntime: not shipped by Tim Mangan; from this system or from a complete PSF folder in the cache ---
+            if ($resolvedCopyVC) {
+                try {
+                    Complete-MSIXPSFVCRuntime -Path $buildPath
+                }
+                catch {
+                    # An incomplete folder would become the active PSF on the next import; do not leave it behind.
+                    foreach ($created in $debugPath, $releasePath) {
+                        if (Test-Path $created) { Remove-Item $created -Recurse -Force }
                     }
+                    Remove-Item $innerTemp -Recurse -Force -ErrorAction SilentlyContinue
+                    throw
+                }
+            }
+            else {
+                foreach ($missing in @(Get-MSIXPSFMissingVCRuntime -Path $buildPath)) {
+                    Write-Warning "$buildType`: $missing is missing. Use -CopyVCRuntime or set CopyVCRuntime via Set-MSIXForceletsConfiguration."
                 }
             }
 
@@ -362,7 +355,10 @@ function Update-MSIXTMPSF {
         "Tim Mangan PSF downloaded to: $timManganPsfPath ($($dateStr)_debug / $($dateStr)_release)"
     }
     catch {
-        Write-Error "Failed to download or extract Tim Mangan PSF: $_"
+        # The VC++ runtime error explains itself; repeating it as a download failure only confuses.
+        if ($_.FullyQualifiedErrorId -notlike 'VCRuntimeMissing*') {
+            Write-Error "Failed to download or extract Tim Mangan PSF: $_"
+        }
         throw
     }
     finally {

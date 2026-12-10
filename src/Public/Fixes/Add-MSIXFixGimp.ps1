@@ -83,9 +83,11 @@ https://www.nick-it.de
         )
         foreach ($gimpRcPath in $gimpRcCandidates) {
             if (-not (Test-Path $gimpRcPath)) { continue }
+            # The shipped gimprc only holds the default as a comment ('# (check-updates yes)'), so
+            # replacing text there changes nothing - an active '(check-updates no)' line is required.
             $content = Get-Content $gimpRcPath -Raw
-            if ($content -match 'check-updates yes') {
-                $content = $content -replace 'check-updates yes', 'check-updates no'
+            if ($content -notmatch '(?m)^\s*\(check-updates\s+no\)') {
+                $content = ($content -replace '(?m)^\s*\(check-updates\s+yes\)\s*\r?\n?', '').TrimEnd() + "`r`n(check-updates no)`r`n"
                 Set-Content $gimpRcPath -Value $content
                 Write-Verbose "Update check disabled: $gimpRcPath"
             } else {

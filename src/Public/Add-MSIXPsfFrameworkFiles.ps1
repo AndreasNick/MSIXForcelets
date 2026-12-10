@@ -108,7 +108,23 @@ Andreas Nick, 2024
                 'x86'  { @('32') }
                 default { @('64') }
             }
-            
+
+            # Without the VC++ runtime the PSF does not start on target systems without the VC++
+            # Redistributable, while the build itself succeeds - so stop here instead of warning.
+            $runtimeArch = @()
+            if ($UseArch -contains '64') { $runtimeArch += 'amd64' }
+            if ($UseArch -contains '32') { $runtimeArch += 'win32' }
+            $missingRuntime = @(Get-MSIXPSFMissingVCRuntime -Path $PsfBasePath -Architecture $runtimeArch)
+            if ($missingRuntime.Count -gt 0) {
+                $runtimeMessage = "VC++ runtime missing in the active PSF ($PsfBasePath): $($missingRuntime -join ', '). " +
+                    'Run Update-MSIXTMPSF / Update-MSIXMicrosoftPSF to complete it, or choose a complete PSF with Set-MSIXActivePSFFramework.'
+                if ($Script:MSIXForceletsConfig.CopyVCRuntime) {
+                    throw $runtimeMessage
+                }
+                # CopyVCRuntime = $false: the runtime is deliberately provided another way.
+                Write-Warning $runtimeMessage
+            }
+
           
             # Copy VC++ Runtime DLLs - only files present in the active PSF folder
             if ($UseArch -contains "64") {
@@ -121,9 +137,6 @@ Andreas Nick, 2024
                         Copy-Item $src -Destination "$MSIXFolder\VFS\SystemX64\" -Force | Out-Null
                         Write-Verbose "Copied (x64) $file"
                     }
-                    else {
-                        Write-Warning "VCRuntime file not found in PSF amd64\: $file"
-                    }
                 }
             }
             if ($UseArch -contains "32") {
@@ -135,9 +148,6 @@ Andreas Nick, 2024
                     if (Test-Path $src) {
                         Copy-Item $src -Destination "$MSIXFolder\VFS\SystemX86\" -Force | Out-Null
                         Write-Verbose "Copied (x86) $file"
-                    }
-                    else {
-                        Write-Warning "VCRuntime file not found in PSF win32\: $file"
                     }
                 }
             }

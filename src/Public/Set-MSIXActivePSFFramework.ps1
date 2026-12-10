@@ -138,9 +138,12 @@ function Set-MSIXActivePSFFramework {
     # A family name (e.g. 'TimManganPSF' or 'MicrosoftPSF') has no launchers directly -
     # resolve it to its newest non-debug release subfolder.
     if ($null -eq $selected) {
-        $selected = $discovered |
+        # Prefer the newest release with complete VC++ runtimes (see the module import).
+        $candidates = @($discovered |
             Where-Object { $_.Name -like ($Framework + '\*') -and $_.Name -notlike '*debug*' } |
-            Sort-Object { Get-MSIXPSFReleaseVersion $_.Name }, Name -Descending | Select-Object -First 1
+            Sort-Object { Get-MSIXPSFReleaseVersion $_.Name }, Name -Descending)
+        $selected = $candidates | Where-Object { @(Get-MSIXPSFMissingVCRuntime -Path $_.Path).Count -eq 0 } | Select-Object -First 1
+        if ($null -eq $selected) { $selected = $candidates | Select-Object -First 1 }
         if ($null -ne $selected) {
             Write-Verbose "Resolved '$Framework' to latest release '$($selected.Name)'."
         }
@@ -160,15 +163,10 @@ function Set-MSIXActivePSFFramework {
     Write-Host "Active PSF : $($selected.Name)" -ForegroundColor Green
     Write-Host "Path       : $($Script:PsfBasePath)" -ForegroundColor Green
 
-    # Warn if expected structure is incomplete
-    $missingWarnings = @()
-    if (-not (Test-Path (Join-Path $Script:PsfBasePath 'amd64'))) {
-        $missingWarnings += "amd64\ subfolder (needed for x64 VCRuntime files)"
-    }
-    if (-not (Test-Path (Join-Path $Script:PsfBasePath 'win32'))) {
-        $missingWarnings += "win32\ subfolder (needed for x86 VCRuntime files)"
-    }
-    foreach ($w in $missingWarnings) {
-        Write-Warning "PSF installation is missing: $w"
+    # Add-MSIXPsfFrameworkFiles refuses a PSF without the VC++ runtime; say so now, not at build time.
+    $missingRuntime = @(Get-MSIXPSFMissingVCRuntime -Path $Script:PsfBasePath)
+    if ($missingRuntime.Count -gt 0) {
+        Write-Warning ("PSF '$($selected.Name)' has no complete VC++ runtime: $($missingRuntime -join ', '). " +
+            'Run Update-MSIXTMPSF / Update-MSIXMicrosoftPSF to complete it from this system or from another PSF folder.')
     }
 }

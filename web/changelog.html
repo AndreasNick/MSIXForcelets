@@ -38,7 +38,51 @@
 
   <main>
     <section class="section">
-      <h2>v1.1.0 <span class="version-tag">latest</span></h2>
+      <h2>v1.1.1 <span class="version-tag">latest</span></h2>
+      <p class="muted">Important fix: packages with PSF could ship without the Visual C++ runtime. Update
+        recommended for everyone who builds packages with the PSF.</p>
+      <ul class="changelog">
+        <li>
+          <strong>VC++ runtime missing in packages with PSF</strong> &mdash; neither PSF ships the Visual C++
+          runtime (<code>msvcp140*.dll</code>, <code>vcruntime140*.dll</code>), so
+          <a href="cmdlets.html#update-msixtmpsf">Update-MSIXTMPSF</a> and
+          <a href="cmdlets.html#update-msixmicrosoftpsf">Update-MSIXMicrosoftPSF</a> copy it from the machine
+          that downloads. On a clean packaging machine without the VC++ Redistributable there was nothing to copy:
+          the new PSF folder stayed without the DLLs, the module import made it the active PSF anyway, and
+          <a href="cmdlets.html#add-msixpsfframeworkfiles">Add-MSIXPsfFrameworkFiles</a> only warned. The
+          packages built fine and failed to start on target systems without the redistributable.
+        </li>
+        <li>
+          <strong>Download</strong> &mdash; the update cmdlets now take missing DLLs from this machine or, if it
+          has none, from a complete PSF folder already on the machine (also from an older module version). If no
+          source exists, they stop with a clear error and remove the incomplete folder.
+        </li>
+        <li>
+          <strong>Repair</strong> &mdash; for a PSF version that is already present, <code>Update-MSIXTMPSF</code>
+          and <code>Update-MSIXMicrosoftPSF</code> (without <code>-Force</code>) add the missing DLLs without
+          downloading again. This repairs folders that were downloaded on a machine without the redistributable.
+        </li>
+        <li>
+          <strong>Module import</strong> &mdash; the newest PSF folder <em>with</em> a complete VC++ runtime becomes
+          active; newer incomplete folders are skipped and reported.
+          <a href="cmdlets.html#set-msixactivepsfframework">Set-MSIXActivePSFFramework</a> prefers complete
+          folders as well.
+        </li>
+        <li>
+          <strong>Build stops</strong> &mdash; <code>Add-MSIXPsfFrameworkFiles</code> refuses an active PSF without
+          the VC++ runtime instead of producing a package that does not start (unless <code>CopyVCRuntime</code>
+          is switched off on purpose).
+        </li>
+        <li>
+          <strong>GIMP fix</strong> &mdash; <a href="cmdlets.html#add-msixfixgimp">Add-MSIXFixGimp</a> now really
+          switches off the update check: the shipped <code>gimprc</code> holds the default only as a comment, so
+          an active <code>(check-updates no)</code> line is added.
+        </li>
+      </ul>
+    </section>
+
+    <section class="section">
+      <h2>v1.1.0</h2>
       <p class="muted">Package analysis, correct PSF <code>config.json</code> for special characters and
         environment variables, clearer messages when the tooling is missing.</p>
       <ul class="changelog">

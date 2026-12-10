@@ -20,7 +20,10 @@
     SOURCE.txt and LICENSE.txt are written into each version folder on download.
 
     The Visual C++ Runtime DLLs are not included in the NuGet package. By default they are
-    copied from the local Windows installation. A warning is issued for each file not found.
+    copied from the local Windows installation, or, if it has none (clean packaging machine), from
+    the newest complete PSF folder in the tooling cache. If neither has them, the download fails and
+    the new folder is removed. A version that is already present gets missing runtime files added
+    the same way.
 
 .PARAMETER Force
     Skips confirmation prompts and overwrites an existing version folder.
@@ -29,7 +32,7 @@
     Copies the Visual C++ Runtime DLLs from the local Windows installation into amd64\ and win32\:
         amd64\: msvcp140.dll, msvcp140_1.dll, msvcp140_2.dll, vcruntime140.dll, vcruntime140_1.dll  (from System32)
         win32\: msvcp140.dll, msvcp140_1.dll, msvcp140_2.dll, vcruntime140.dll                      (from SysWOW64)
-    A warning is issued for each file not found on the local machine.
+    Files the local machine lacks come from a complete PSF folder in the cache; otherwise the cmdlet fails.
     When omitted, the module configuration value CopyVCRuntime is used (default: $true).
     Pass -CopyVCRuntime:$false to skip copying; a warning is still issued for each missing file.
 
@@ -96,6 +99,8 @@
     # --- Skip if already present ---
     if ((Test-Path $versionPath) -and -not $Force) {
         Write-Verbose "Microsoft PSF version '$latestVersion' is already present. Use -Force to re-download."
+        # Complete the VC++ runtime of a folder downloaded on a machine without it.
+        if ($resolvedCopyVC) { Complete-MSIXPSFVCRuntime -Path $versionPath }
         return
     }
 
@@ -191,41 +196,20 @@
             }
         }
 
-        # --- VCRuntime: copy from local Windows installation or warn if absent ---
-        # msvcp140.dll, vcruntime140.dll, vcruntime140_1.dll are not included in the NuGet package.
-        $vcRuntimeSources = @{
-            amd64 = @{
-                Dest   = $amd64Path
-                Source = "$env:SystemRoot\System32"
-                Files  = @('msvcp140.dll', 'msvcp140_1.dll', 'msvcp140_2.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')
+        # --- VCRuntime: not in the NuGet package; from this system or from a complete PSF folder in the cache ---
+        if ($resolvedCopyVC) {
+            try {
+                Complete-MSIXPSFVCRuntime -Path $versionPath
             }
-            win32 = @{
-                Dest   = $win32Path
-                Source = "$env:SystemRoot\SysWOW64"
-                Files  = @('msvcp140.dll', 'msvcp140_1.dll', 'msvcp140_2.dll', 'vcruntime140.dll')
+            catch {
+                # An incomplete folder would become the active PSF on the next import; do not leave it behind.
+                Remove-Item $versionPath -Recurse -Force -ErrorAction SilentlyContinue
+                throw
             }
         }
-
-        foreach ($archKey in $vcRuntimeSources.Keys) {
-            $vcEntry = $vcRuntimeSources[$archKey]
-            $present = Get-ChildItem -Path $vcEntry.Dest -File | Select-Object -ExpandProperty Name
-
-            foreach ($vcFile in $vcEntry.Files) {
-                if ($present -notcontains $vcFile) {
-                    $sourcePath = Join-Path $vcEntry.Source $vcFile
-                    if ($resolvedCopyVC) {
-                        if (Test-Path $sourcePath) {
-                            Copy-Item $sourcePath -Destination $vcEntry.Dest -Force
-                            Write-Verbose "Copied $vcFile -> $archKey\"
-                        }
-                        else {
-                            Write-Warning "$vcFile not found on this system ($sourcePath). Install the Visual C++ Redistributable."
-                        }
-                    }
-                    else {
-                        Write-Warning "$vcFile is missing from $archKey\. Use -CopyVCRuntime or set CopyVCRuntime via Set-MSIXForceletsConfiguration."
-                    }
-                }
+        else {
+            foreach ($missing in @(Get-MSIXPSFMissingVCRuntime -Path $versionPath)) {
+                Write-Warning "$missing is missing. Use -CopyVCRuntime or set CopyVCRuntime via Set-MSIXForceletsConfiguration."
             }
         }
 
@@ -271,7 +255,10 @@
         "Microsoft PSF $latestVersion downloaded to: $versionPath"
     }
     catch {
-        Write-Error "Failed to download or extract Microsoft PSF: $_"
+        # The VC++ runtime error explains itself; repeating it as a download failure only confuses.
+        if ($_.FullyQualifiedErrorId -notlike 'VCRuntimeMissing*') {
+            Write-Error "Failed to download or extract Microsoft PSF: $_"
+        }
         throw
     }
     finally {

@@ -29,7 +29,7 @@
     "name": "MSIXForcelets",
     "description": "PowerShell framework to open, repack, sign and fix MSIX packages with ready-made application fixes.",
     "codeRepository": "https://github.com/AndreasNick/MSIXForcelets",
-    "softwareVersion": "1.1.0",
+    "softwareVersion": "1.1.1",
     "programmingLanguage": "PowerShell",
     "operatingSystem": "Windows",
     "author": { "@type": "Person", "name": "Andreas Nick", "url": "https://www.nick-it.de" }
@@ -50,7 +50,7 @@
     </nav>
 
     <div class="hero-content">
-      <p class="eyebrow">PowerShell &bull; MSIX packaging framework &bull; <a class="version-pill" href="#whats-new">v1.1.0</a></p>
+      <p class="eyebrow">PowerShell &bull; MSIX packaging framework &bull; <a class="version-pill" href="#whats-new">v1.1.1</a></p>
       <h1>Automate your <span class="accent">MSIX</span> &amp; PSF fixes</h1>
       <p class="lead">
         MSIXForcelets started out to automate Package Support Framework and MSIX fixes &mdash; and to
@@ -93,8 +93,15 @@
     </section>
 
     <section id="whats-new" class="section">
-      <h2>What&rsquo;s new <span class="version-tag">v1.1.0</span></h2>
+      <h2>What&rsquo;s new <span class="version-tag">v1.1.1</span></h2>
       <ul class="changelog">
+        <li>
+          <strong>Important fix (v1.1.1): VC++ runtime</strong> &mdash; a PSF downloaded on a packaging machine
+          without the VC++ Redistributable lacked the Visual C++ runtime, and packages built with it did not start
+          on target systems. The update cmdlets now complete the runtime or stop with a clear error, the module
+          import skips incomplete PSF folders, and the build refuses them
+          (<a href="changelog.html">details</a>).
+        </li>
         <li>
           <strong>Package analysis</strong> &mdash;
           <a href="cmdlets.html#find-msixpackageissue">Find-MSIXPackageIssue</a> lists the likely problems of an
