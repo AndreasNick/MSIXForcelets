@@ -344,3 +344,40 @@ table.paths td {
 }
 table.paths th { color: var(--muted); font-weight: 600; }
 table.paths code { overflow-wrap: anywhere; }
+
+/* Notice for a new release (index) and release dates (release notes) */
+.release-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin: 0 0 1.4rem;
+  padding: 0.7rem 1rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+.release-banner:hover { text-decoration: none; border-color: var(--accent-2); }
+.release-banner-tag {
+  flex: none;
+  padding: 0.05rem 0.55rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #06121c;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.release-banner-link { color: var(--accent); white-space: nowrap; }
+.release-date {
+  display: inline-block;
+  margin-left: 0.5rem;
+  color: var(--muted);
+  font-size: 0.6em;
+  font-weight: 400;
+  vertical-align: middle;
+}
+.release-notes-link { margin-left: 0.5rem; white-space: nowrap; }

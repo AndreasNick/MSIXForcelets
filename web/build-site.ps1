@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Generates the static cmdlet reference page (cmdlets.html) from the live module.
 .DESCRIPTION
@@ -162,7 +162,7 @@ $null = $sb.AppendLine('</head>')
 $null = $sb.AppendLine('<body>')
 $null = $sb.AppendLine('  <header class="hero hero-slim">')
 $null = $sb.AppendLine('    <nav class="nav"><a class="brand" href="index.html">MSIX<span class="accent">Forcelets</span></a>')
-$null = $sb.AppendLine('      <div class="nav-links"><a href="quickstart.html">Quickstart</a><a href="build-your-own-fix.html">Build a fix</a><a href="cmdlets.html">Cmdlets</a><a href="about.html">About</a><a href="' + $RepoBase + '">GitHub</a></div></nav>')
+$null = $sb.AppendLine('      <div class="nav-links"><a href="quickstart.html">Quickstart</a><a href="build-your-own-fix.html">Build a fix</a><a href="cmdlets.html">Cmdlets</a><a href="changelog.html">Release notes</a><a href="about.html">About</a><a href="' + $RepoBase + '">GitHub</a></div></nav>')
 $null = $sb.AppendLine('    <div class="hero-content"><h1>Cmdlet reference</h1>')
 $null = $sb.AppendLine("    <p class=""lead"">$($cmds.Count) cmdlets, grouped by task. Each links to its source on GitHub (ref <code>$Ref</code>).</p></div>")
 $null = $sb.AppendLine('  </header>')
